@@ -293,18 +293,18 @@
         ]
       }
     ],
-    "hostIP": "10.0.1.211",
+    "hostIP": "192.0.2.10",
     "hostIPs": [
       {
-        "ip": "10.0.1.211"
+        "ip": "192.0.2.10"
       }
     ],
     "observedGeneration": 1,
     "phase": "Running",
-    "podIP": "10.245.0.169",
+    "podIP": "192.0.2.169",
     "podIPs": [
       {
-        "ip": "10.245.0.169"
+        "ip": "192.0.2.169"
       }
     ],
     "qosClass": "Burstable",

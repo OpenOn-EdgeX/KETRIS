@@ -44,7 +44,7 @@ def build_slide(root:Path,out:Path)->Path:
  rect(.45,6.67,15.1,.78,'light','line');text(.63,6.82,14.7,.27,'검증 결과  |  실제 기관 Pod 4개 · 두 승인 체크 통과 · A/B 정상 종료 · 재시작 후 동일 receipt/Job UID',16,'green',True)
  text(.48,7.67,15,.26,'캡처  |  python3 capture_logs.py <증거폴더> --section all   /   원본 kubectl logs 명령은 첨부 TXT·발표자 노트 제공',13,'navy',True)
  text(.48,8.13,15,.25,'해석  |  기관 알고리즘·공식 .proto 검증은 제외 · 첫 실행은 GEMM(LLM/NPU 새 실행 아님) · MPS 상한은 전용 SM 격리가 아님',11,'muted')
- text(.48,8.52,15,.22,'출처  |  '+run+' · 실제 Protobuf·UID·runtime generation·원본 SHA-256 연결 · 통합 VM10.0.1.211',10,'muted')
+ text(.48,8.52,15,.22,'출처  |  '+run+' · 실제 Protobuf·UID·runtime generation·원본 SHA-256 연결',10,'muted')
  commands='\n'.join(['kubectl -n ketris-integration logs job/yonsei-'+run+'-a','kubectl -n ketris-integration logs job/skku-'+run+'-a','kubectl -n ketris-integration-workloads logs job/'+a['job_name'],'kubectl -n ketris-integration-workloads logs job/'+b['job_name'],'python3 capture_logs.py <evidence-dir> --section all','python3 capture_logs.py <evidence-dir> --raw'])
  notes='Recorded actual execution; synthetic institution demand and test policy. This is not an official institution algorithm/protocol. The actual guard rejection is operator annotation drift before quota reservation. Full console below is a derived view of SHA-verified original fields, not a newly executed runtime log.\n'+commands+'\n\n'+render(root,'all')+'\nTarget:\n'+json.dumps(target,indent=2)+'\nLimitations:\n'+'\n'.join(result.limits)
  s.notes_slide.notes_text_frame.text=notes;prs.core_properties.title='기관 gRPC 연계 기반 KETRIS MIG 실행 검증';prs.core_properties.author='KETRIS';path=out/'KETRIS_기관_gRPC_연계_실행검증_1장.pptx';prs.save(path);assert len(prs.slides)==1

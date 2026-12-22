@@ -11,4 +11,4 @@ spec:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ketris}}
           podSelector: {matchLabels: {app: ketris-observer}}
         # hostNetwork observer is node traffic; token remains mandatory.
-        - ipBlock: {cidr: 10.0.4.232/32}
+        - ipBlock: {cidr: <observer-node-ip>/32}
