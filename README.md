@@ -19,6 +19,7 @@ KETRIS/
 ├── institution-bridge/  # Inter-institution integration gRPC server
 ├── dashboard/           # Monitoring dashboard
 ├── profiler/            # Kernel tracer and workload profiling
+├── bench/               # Benchmark harness and GPU utilization measurement
 ├── monitor/             # Monitoring
 ├── examples/            # Workload manifest examples
 ├── docs/                # API spec, integration message examples

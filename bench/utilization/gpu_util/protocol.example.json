@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "protocol_id": "ketris-kpi2-gpu-v1",
+  "node": "<node name>",
+  "gpu_uuid": "<GPU UUID>",
+  "total_sm": 188,
+  "namespace": "edge-dev",
+  "queue_name": "gpu-lq",
+  "solo_resource": "keti.re.kr/lsu",
+  "solo_units": 240,
+  "image": "docker.io/library/kraken-npu:qwen",
+  "python": "/usr/bin/python3.10",
+  "model_path": "<model directory>",
+  "site_packages": "<python site-packages directory>",
+  "dcgm_url": "http://127.0.0.1:9400/metrics",
+  "start_timeout_s": 180,
+  "progress_timeout_s": 30,
+  "input_tokens": 256,
+  "output_tokens": 64,
+  "seed": 1124,
+  "infer_slo_ms": 30000,
+  "training_mode": "lora",
+  "lora_rank": 8,
+  "lora_alpha": 16,
+  "lora_dropout": 0,
+  "lora_target_modules": [
+    "q_proj",
+    "v_proj"
+  ],
+  "checkpoint_max_bytes": 67108864,
+  "runtime_namespace": "kube-system",
+  "runtime_daemonset": "ketris-mig-runtime",
+  "scheduler_namespace": "keti-exec-system",
+  "scheduler_deployment": "keti-scheduler",
+  "reservation_evidence_url": null,
+  "scheduler_decisions_url": "http://<scheduler address>/decisions",
+  "resource_pool_url": "http://127.0.0.1:8082",
+  "inventory": {
+    "gpu_uuid": "<GPU UUID>",
+    "total_sm": 188,
+    "migs": []
+  },
+  "assignments": [
+    {
+      "id": "train-1",
+      "role": "train",
+      "partition": 0,
+      "space_percent": 50,
+      "time_weight": 3
+    },
+    {
+      "id": "train-2",
+      "role": "train",
+      "partition": 1,
+      "space_percent": 50,
+      "time_weight": 3
+    },
+    {
+      "id": "train-3",
+      "role": "train",
+      "partition": 2,
+      "space_percent": 50,
+      "time_weight": 3
+    },
+    {
+      "id": "infer-1",
+      "role": "infer",
+      "partition": 0,
+      "space_percent": 50,
+      "time_weight": 1
+    },
+    {
+      "id": "infer-2",
+      "role": "infer",
+      "partition": 1,
+      "space_percent": 50,
+      "time_weight": 1
+    },
+    {
+      "id": "infer-3",
+      "role": "infer",
+      "partition": 2,
+      "space_percent": 50,
+      "time_weight": 1
+    },
+    {
+      "id": "infer-4",
+      "role": "infer",
+      "partition": 3,
+      "space_percent": 100,
+      "time_weight": 1
+    }
+  ]
+}
