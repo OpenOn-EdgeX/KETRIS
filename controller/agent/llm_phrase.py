@@ -20,7 +20,7 @@ os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
-SYS = ("너는 GPU 자원 풀링 시스템의 운영 보조다. 아래 권고를 운영자에게 읽어주듯 "
+SYS = ("너는 GPU 자원 공유 시스템의 운영 보조다. 아래 권고를 운영자에게 읽어주듯 "
        "한국어 평문 2~3문장으로 요약해라. "
        "규칙: 마크다운·목록 기호·제목을 쓰지 마라. 줄바꿈 없이 한 문단으로 써라. "
        "수치·조치·적용 등급을 바꾸거나 새로 지어내지 마라. 없는 값을 추측하지 마라.")

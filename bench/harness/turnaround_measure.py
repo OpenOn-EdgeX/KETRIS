@@ -50,7 +50,7 @@ JITTER = os.environ.get("JITTER", "")   # [Exp_96] "1" 이면 플랫폼이 sitec
 RUNS = int(os.environ.get("RUNS", "3"))
 OUT = os.environ.get("OUT", "/root/exp95_turnaround.json")
 SD = "/root/prism-sync-exp95"
-REPO = "/root/workspace/pooling/prism"
+REPO = os.environ.get("REPO", os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 
 def kc(args, **kw):

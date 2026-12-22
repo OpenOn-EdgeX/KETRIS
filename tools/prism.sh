@@ -24,7 +24,7 @@
 #     파드 생성이 죽은 엔드포인트 타임아웃을 기다린다.
 #   · 지우지 않는 것: CRD·RBAC·ConfigMap·Secret·/var/lib/kraken 배치물
 #     (LSU 요청이 없으면 무영향 — up 이 다시 쓴다).
-#   · 재부팅 경로 없음. 233·타 네임스페이스·control-plane 불가침. 멱등.
+#   · 재부팅 경로 없음. 타 노드·타 네임스페이스·control-plane 불가침. 멱등.
 #   · 구성요소는 라벨/셀렉터로 찾는다(사이드카가 늘어도 스크립트 무수정).
 set -u
 cd "$(dirname "$0")/.."
@@ -47,7 +47,7 @@ import json,sys
 for p in json.load(sys.stdin)['items']:
     for c in p['spec']['containers']:
         lim=(c.get('resources') or {}).get('limits') or {}
-        if any(k in ('keti.re.kr/lsu','keti.re.kr/npu-pe','keti.re.kr/remote-lsu') for k in lim):
+        if any(k in ('keti.re.kr/lsu','keti.re.kr/npu-pe') for k in lim):
             print(p['metadata']['namespace'], p['metadata']['name']); break"
 }
 
@@ -67,7 +67,7 @@ do_status(){
   NPU=$(kubectl get node $NODE -o jsonpath='{.status.allocatable.keti\.re\.kr/npu-pe}' 2>/dev/null)
   MPS=$(mps_alive && echo 가동 || echo 없음)
   NV=$(kubectl -n $NSK get ds $NV_DS -o jsonpath='{.spec.template.spec.nodeSelector.kubernetes\.io/hostname}' 2>/dev/null)
-  echo "  DS(plugin·controller·feedback·advertiser): ${DS}개 (전 컨테이너 Ready 파드: ${DSR})"
+  echo "  DS(plugin·controller·feedback): ${DS}개 (전 컨테이너 Ready 파드: ${DSR})"
   echo "  webhook Deploy: ${WH}  MutatingWebhookCfg: ${MW}  NPU VAP: ${VP}"
   echo "  노출: lsu=${LSU:-없음} npu-pe=${NPU:-없음}  MPS: $MPS"
   echo "  표준 nvidia plugin: nodeSelector=${NV:-없음} ($([ "$NV" = "$NODE" ] && echo 켜짐 || echo 꺼짐))"

@@ -100,11 +100,11 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/stats":
             self._send_json({"stats": _scheduler.get_stats()})
         elif self.path.split("?")[0].rstrip("/") == "/capacity":
-            # [Exp_82] A-2 규격: 가용 용량 조회. shim(:8091) 흡수 — 팟 내 catalog(factor)
+            # [Exp_82] 가용 용량 조회. shim(:8091) 흡수 — 팟 내 catalog(factor)
             # + physical(shm) + feeder(slices) 조합. K8s allocatable 대신 factor로 광고 산출.
             self._send_json(_capacity_response())
         elif self.path.split("?")[0].rstrip("/") == "/metrics":
-            # [Exp_140 2부] A-4·v1.3 38장 실서빙 — /capacity 와 같은 소스.
+            # [Exp_140 2부] 메트릭 서빙 — /capacity 와 같은 소스.
             # Exp_139까지 이 경로는 404 였고 kraken_* 는 미가동 스텁 전용이었다.
             self._send_text(_metrics_response())
         else:
@@ -217,7 +217,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({"error": "not found"}, 404)
 
 
-# ── [Exp_82] A-2 가용 용량 (shim :8091 흡수) ─────────────────────────────────
+# ── [Exp_82] 가용 용량 (shim :8091 흡수) ─────────────────────────────────
 _CATALOG_PATH = os.environ.get("KRAKEN_CATALOG", "/etc/kraken/catalog.json")
 _CAT_WARNED = False   # [Exp_107 T-5] 폴백 경고 1회만
 _FEEDER_WARNED = False
@@ -243,7 +243,7 @@ def _node_name():
 
 
 def _capacity_response():
-    """A-2 규격 응답. 팟 내 catalog(factor·physical_lsu) + shm + feeder(slices) 조합."""
+    """가용 용량 응답. 팟 내 catalog(factor·physical_lsu) + shm + feeder(slices) 조합."""
     phys_lsu, factor, measured = 178, 1.0, True
     try:
         cat = json.load(open(_CATALOG_PATH))
@@ -283,8 +283,7 @@ def _capacity_response():
     #   units = round(ratio × physical). 실주입값(BLESS_MEM_QUOTA_MB)과 같은 산식.
     # [Exp_141 4부] time_ratio=적용값(기존 의미 유지) 옆에 contract_time_ratio=
     #   계약값(등록 시점 몫). ④·적응형이 내린 값과 계약을 구분해 내보낸다 —
-    #   고착값이 계약처럼 고려대·오케스트로에 나가던 것(Exp_138 0-B)의 노출 분리.
-    #   36장 규격 갱신 제안 대상(신설 필드).
+    #   고착값이 계약처럼 외부에 나가던 것(Exp_138 0-B)의 노출 분리.
     slices = [{"tenant": k, "compute_pct": round(v.get("ratio", 0) * 100, 1),
                "time_ratio": round(v.get("ratio", 0), 3),
                "contract_time_ratio": round(v.get("contract", v.get("ratio", 0)), 3),
@@ -320,16 +319,13 @@ def _capacity_response():
 
 
 # ── [Exp_140 2부] /metrics — Prometheus text exposition ──────────────────────
-# 이름·라벨은 A-4(docs/interface/A4_orchestro_metrics_events.md)·v1.3 38장·
-# 스텁(integration_demo/orchestro_stub/kraken_exporter.py)을 승계한다. 새로 짓지 않는다.
+# 이름·라벨은 기존 exporter 규칙을 승계한다. 새로 짓지 않는다.
 #
 # 내보내지 않는 것 (T-5: 없는 값을 0 으로 채우지 않는다):
 #   - kraken_slice_retention_ratio — ④(closed_loop) 미가동 시 값이 없다. ④는 독립
 #     CLI 라 controller 로 값이 오지 않는다(배선 자체가 없음). 부재로 둔다.
-#   - kraken_remote_* — RemotePool CR 이 없거나 조회 실패면 부재로 둔다.
 #   - slice 의 pod·class 라벨 — watcher 선기록(podref/class)이 없으면 그 라벨을
 #     뺀다(빈 문자열 금지).
-_REMOTE_WARNED = False
 
 
 def _prom_escape(v):
@@ -389,33 +385,6 @@ def _npu_available():
             v = None
     _NPU_CACHE["t"], _NPU_CACHE["v"] = now, v
     return v
-
-
-def _remote_pools():
-    """RemotePool CR 목록 — SA 토큰으로 API 직독(스텁의 kubectl 대체, RBAC Exp_140).
-    실패·부재 시 None — 호출자는 kraken_remote_* 를 내보내지 않는다."""
-    import ssl
-    import urllib.request
-    sa = "/var/run/secrets/kubernetes.io/serviceaccount"
-    host = os.environ.get("KUBERNETES_SERVICE_HOST", "")
-    if not host:
-        return None
-    try:
-        tok = open(os.path.join(sa, "token")).read().strip()
-        ctx = ssl.create_default_context(cafile=os.path.join(sa, "ca.crt"))
-        url = "https://%s:%s/apis/keti.re.kr/v1alpha1/remotepools" % (
-            host, os.environ.get("KUBERNETES_SERVICE_PORT", "443"))
-        req = urllib.request.Request(url, headers={"Authorization": "Bearer " + tok})
-        with urllib.request.urlopen(req, timeout=3, context=ctx) as r:
-            return json.load(r).get("items", [])
-    except Exception as e:
-        global _REMOTE_WARNED
-        if not _REMOTE_WARNED:
-            _REMOTE_WARNED = True
-            print(f"[controller][경고] RemotePool 조회 실패 err={e!r} — "
-                  f"kraken_remote_* 계열은 내보내지 않는다(0 아님, 부재). "
-                  f"RBAC(remotepools get/list)·CRD 존재를 확인하라.", flush=True)
-        return None
 
 
 def _metrics_response():
@@ -503,25 +472,7 @@ def _metrics_response():
     fam("kraken_slice_retention_ratio",
         "victim 유지율(base_p95/현재_p95, ④ closed_loop 보고 — 신호 있는 것만)", ret_s)
 
-    pools = _remote_pools()
-    leased_s, phase_s = [], []
-    if pools:
-        for p in pools:
-            dev = p.get("spec", {}).get("device", {})
-            st = p.get("status", {})
-            RL = ('node="%s",device="%s",location="remote",provider="%s"'
-                  % (node, _prom_escape(dev.get("uuid", "")),
-                     _prom_escape(p.get("spec", {}).get("providerHost", ""))))
-            adv_series.append("kraken_node_advertised_lsu{%s} %s"
-                              % (RL, st.get("advertisedLsu", 0)))
-            leased_s.append("kraken_remote_leased_lsu{%s} %s"
-                            % (RL, st.get("leasedLsu", 0)))
-            if st.get("phase"):
-                phase_s.append('kraken_remote_pool_phase{%s,phase="%s"} 1'
-                               % (RL, _prom_escape(st["phase"])))
-    fam("kraken_node_advertised_lsu", "스케줄링에 노출한 LSU(local/remote)", adv_series)
-    fam("kraken_remote_leased_lsu", "원격 풀 lease 중 LSU", leased_s)
-    fam("kraken_remote_pool_phase", "RemotePool phase(라벨 phase, 값 1)", phase_s)
+    fam("kraken_node_advertised_lsu", "스케줄링에 노출한 LSU", adv_series)
 
     return "\n".join(out) + "\n"
 

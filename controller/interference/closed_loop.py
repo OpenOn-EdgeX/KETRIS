@@ -119,7 +119,7 @@ _FEEDER_URL = ["http://localhost:8090"]      # main() 이 실제 값으로 채�
 
 
 def emit_event(reason, msg, warn=False):
-    """K8s Event 발행(오케스트로 A-4). 실패는 무시(측정 방해 금지).
+    """K8s Event 발행. 실패는 무시(측정 방해 금지).
 
     [Exp_151 1부] ★발행 경로를 컨트롤러 `/feeder/mode_event`(= mode_event.py)로
     모은다. 기존의 자체 kubectl 경로는 실측상 무결함이었으나(default ns + Node 는
@@ -354,8 +354,8 @@ def main():
     REEMIT_S = 30.0          # 같은 추천을 반복 발행하지 않는 최소 간격
 
     def emit_relocation(agg_tenant, vic_tenant, usage_note):
-        """3단계 — 재배치 '추천'. 파드를 옮기지 않는다. 오케스트로 수집 경로와
-        고려대 스케줄링 계층이 소비 대상이다."""
+        """3단계 — 재배치 '추천'. 파드를 옮기지 않는다. 관측·스케줄링 계층이
+        소비 대상이다."""
         now = time.time()
         if now - promoted_at[0] < REEMIT_S:
             return False

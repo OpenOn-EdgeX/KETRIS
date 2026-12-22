@@ -15,13 +15,11 @@ KETRIS/
 ├── webhook/             # Workload configuration injection
 ├── lsu/                 # LSU catalog
 ├── mig-sharing/         # In-MIG sharing (MPS limit, time weight)
-├── remote_pool/         # Remote GPU resource pool
 ├── shm/                 # Shared memory contract
 ├── institution-bridge/  # Inter-institution integration gRPC server
 ├── dashboard/           # Monitoring dashboard
 ├── profiler/            # Kernel tracer and workload profiling
 ├── monitor/             # Monitoring
-├── integration_demo/    # Integration examples
 ├── examples/            # Workload manifest examples
 ├── docs/                # API spec, integration message examples
 ├── tools/               # Build tools

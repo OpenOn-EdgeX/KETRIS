@@ -12,7 +12,7 @@
 #     ★sed 치환이라 개행이 들어가면 깨진다 — 한 줄씩만.
 #   결과: $OUT(기본 /root/kraken_pair_<tag>.txt), 스냅샷: $SYNC/stats_<tag>_<n>.json
 set -u
-REPO=/root/workspace/pooling/prism
+REPO=${REPO:-$(cd "$(dirname "$0")/../.." && pwd)}
 T=$REPO/bench/harness/pair.tmpl
 SYNC=${SYNC:-/root/kraken-sync}
 CTRL=${CTRL:-http://127.0.0.1:8090}
@@ -22,7 +22,7 @@ OUT=${OUT:-/root/kraken_pair_$TAG.txt}
 # [Exp_121 2-A] 한쪽만 쉬게 하려면 파드별 env 가 필요하다(EXTRA_ENV 는 양쪽 공통).
 #   EXTRA_ENV_A/EXTRA_ENV_B 가 있으면 그쪽이 우선, 없으면 EXTRA_ENV 로 떨어진다.
 mk(){ local xe="${6:-${EXTRA_ENV:-}}"
-      sed "s|@@POD@@|$1|;s|@@CLASS@@|$2|;s|@@WN@@|$3|;s|@@B@@|$B|;s|@@LSU@@|$4|;s|@@DUR@@|$DUR|;s|@@REPEATS@@|1|;s|@@OBS@@|${OBS:-0}|;s|@@ROLE@@|$5|;s|@@EXTRA_ENV@@|$xe|" \
+      sed "s|@@POD@@|$1|;s|@@CLASS@@|$2|;s|@@WN@@|$3|;s|@@B@@|$B|;s|@@LSU@@|$4|;s|@@DUR@@|$DUR|;s|@@REPEATS@@|1|;s|@@OBS@@|${OBS:-0}|;s|@@ROLE@@|$5|;s|@@EXTRA_ENV@@|$xe|;s|@@REPO@@|$REPO|" \
       $T | grep -v '^#' | kubectl apply -f - >/dev/null 2>>/tmp/pair_apply_err.log \
         || echo "[경고] 파드 apply 실패 ($1) — /tmp/pair_apply_err.log 확인"; }
 

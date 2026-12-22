@@ -2,7 +2,6 @@
 .publish
 backup
 reports
-integration_demo
 benchmark
 **/__pycache__
 **/*.pyc

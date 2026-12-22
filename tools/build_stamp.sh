@@ -25,9 +25,8 @@ git diff --quiet 2>/dev/null && git diff --cached --quiet 2>/dev/null || SHA="${
 #   추가했는데 여기에는 반영되지 않아, **이미지 내용이 바뀌어도 스탬프가 그대로**였다
 #   (실측: sitecustomize 수정 전후 스탬프 동일). 검증 도구가 못 잡는 변경이 있으면
 #   그 도구는 그만큼만 믿을 수 있다. COPY 집합과 맞춘다.
-# [Exp_153] COPY remote_pool/ 추가에 맞춤 (advertiser 사이드카)
 H=$(find device-plugin controller shm runtime/npu_proxy lsu/catalog.json \
-      profiler bench/sitecustomize.py webhook/webhook_server.py remote_pool \
+      profiler bench/sitecustomize.py webhook/webhook_server.py \
       -type f \
       ! -path 'device-plugin/deploy/*' \
       ! -name '*.md' ! -name '*.pyc' ! -path '*/__pycache__/*' ! -name '*.tar' \

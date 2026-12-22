@@ -955,7 +955,7 @@ static void ensure_init() {
 
   // ── [Exp_146 3부] KRAKEN_PRIORITY 소비 — 지금까지 소비처가 0이었다 ──────
   //   webhook 이 annotation `kraken.keti.re.kr/priority` 를 이 env 로 주입하는데
-  //   (Exp_139 K03) 읽는 곳이 없어 고려대가 값을 달아도 아무 일도 없었다.
+  //   (Exp_139 K03) 읽는 곳이 없어 annotation 값을 달아도 아무 일도 없었다.
   //   매핑(규격 반영 대상): high→URGENT(0) · med|medium|normal→NORMAL(1) ·
   //   low→BACKGROUND(2). 미선언은 보통, 잘못된 값도 보통으로 떨어뜨리고 경고한다
   //   (실패로 막지 않는다 — 지시서 3부).

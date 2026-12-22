@@ -13,8 +13,8 @@
 이보다 정교한 규칙(시구간별 packing 등)은 v2 논점 — 구현하지 않음.
 
 회피 권고 처리 (v1): adaptive_map 이 회피(sm_split=None)를 권고해도 배치를
-거부하지 않는다 — warnings 에 기록 + 감사 로그 (거부 정책은 기관 협의
-사항, Exp_29 안건).
+거부하지 않는다 — warnings 에 기록 + 감사 로그 (거부 정책은 추후
+결정, Exp_29 안건).
 """
 import threading
 import time

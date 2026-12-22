@@ -155,7 +155,7 @@ for c in d["spec"]["template"]["spec"]["containers"]:
           "on" if any("--fast-teardown-dir" in a for a in c.get("args", [])) else "off")
 PYEOF
 for KEY in KRAKEN_REDIST KRAKEN_BOOSTER KRAKEN_CTLCHECK KRAKEN_TRACER KRAKEN_SCANNER_LINK KRAKEN_FAST_TEARDOWN KRAKEN_FEEDBACK KRAKEN_ADVERTISER KRAKEN_TIME_WC __FAST_TEARDOWN__; do
-  for CN in plugin controller feedback advertiser; do
+  for CN in plugin controller feedback; do
     M=$(awk -v c=$CN -v k=$KEY '$1==c && $2==k {print $3}' /tmp/dv_switch_man.txt)
     L=$(awk -v c=$CN -v k=$KEY '$1==c && $2==k {print $3}' /tmp/dv_switch_live.txt)
     [ -z "$M" ] && [ -z "$L" ] && continue

@@ -8,7 +8,7 @@
 #   다시 세우려면: kubectl apply -f 이 파일 (단 기동 실패 원인 규명이 선행).
 # ─────────────────────────────────────────────────────────────────────────────
 # KRAKEN DCGM 메트릭 (Exp_90 — standalone dcgm-exporter). 표준 gpu-operator 전체 대신
-#   dcgm-exporter만 상주: 이중계상·CDI 충돌 위험 없이 device-level DCGM 메트릭(오케스트로 A-4).
+#   dcgm-exporter만 상주: 이중계상·CDI 충돌 위험 없이 device-level DCGM 메트릭.
 #   GPU 접근 = keti.re.kr/lsu:1(CDI 주입, 신뢰) — monitoring이 슬라이스 1 소비.
 #   ⚠️ MPS 하 device-level만(프로세스 귀속 불가, Exp_75/90) — 슬라이스 점유는 kraken 회계로.
 #   ※ lsu:1 소비 → axis relaxed 테스트를 2×89=178→2×80 으로 완화(인프라 오버헤드 대비).

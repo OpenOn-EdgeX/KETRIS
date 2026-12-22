@@ -28,7 +28,7 @@ spec:
         - {name: sync, mountPath: /sync}
       resources: {limits: {cpu: "6", memory: 20Gi, keti.re.kr/lsu: "@@LSU@@"}}
   volumes:
-    - {name: bench, hostPath: {path: /root/workspace/pooling/prism/bench, type: Directory}}
+    - {name: bench, hostPath: {path: "@@REPO@@/bench", type: Directory}}
     - {name: hf, hostPath: {path: /root/.cache/huggingface, type: Directory}}
     - {name: sync, hostPath: {path: /root/kraken-sync, type: DirectoryOrCreate}}
 # [Exp_107 T-4] 재사용 하네스 정본. 개명(PRISM_→KRAKEN_) 반영본이며

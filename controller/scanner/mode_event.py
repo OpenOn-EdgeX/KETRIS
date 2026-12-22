@@ -44,7 +44,7 @@ def emit(reason, message, tenant="", warn=False, namespace="kube-system",
     [Exp_140 3부] 일반화 — 기존 호출(ControlModeSwitched, Node 대상, generateName)은
     기본 인자로 동작이 한 비트도 안 바뀐다. 추가:
       pod/pod_ns   — 주면 involvedObject 를 그 Pod 로, Event 도 그 네임스페이스에
-                     만든다(A-4: Slice*/ControlModeSwitched 의 대상은 Pod.
+                     만든다(Slice*/ControlModeSwitched 의 대상은 Pod.
                      kubectl describe pod 에서 보이려면 같은 ns 여야 한다).
       event_name   — 주면 generateName 대신 결정적 이름으로 만든다. 재발행은
                      API 가 409(AlreadyExists)로 거르므로 중복 발행이 멱등해진다

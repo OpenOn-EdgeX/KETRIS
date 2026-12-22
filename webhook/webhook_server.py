@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 # KETI(우리) 프로덕션 컴포넌트 — 대체 대상 아님.
-# [Exp_137] integration_demo/keti_bridge/ 에서 이리로 옮겼다. 데모 스텁이 아니라
-#   제어 성립 조건을 지키는 상시 구성요소이며, 파드로 상주한다(호스트 nohup 아님).
-# A-3 규격: 파드 annotation(kraken.keti.re.kr/workload-class 등) → 컨테이너 env(KRAKEN_WORKLOAD_CLASS) 변환.
-# 고려대는 annotation만 달면 되고, env 주입은 KETI가 이 webhook으로 담당한다.
+# 제어 성립 조건을 지키는 상시 구성요소이며, 파드로 상주한다.
+# 파드 annotation(kraken.keti.re.kr/workload-class 등) → 컨테이너 env(KRAKEN_WORKLOAD_CLASS) 변환.
+# 워크로드는 annotation만 달면 되고, env 주입은 이 webhook이 담당한다.
 #
 # 안전: 미지정 annotation은 아무것도 주입하지 않는다(기본값 발명 금지 — 제어계층의 대칭 기본이 그대로).
 import base64, json, os, ssl, time
@@ -58,12 +57,12 @@ def env_patches(c, i):
                     "path": f"/spec/containers/{i}/env/{j}/value",
                     "value": f"{ours}:{cur}"})
     return out
-# A-3 pipeline-stage → workload-class 매핑 (class 명시 없을 때만)
+# pipeline-stage → workload-class 매핑 (class 명시 없을 때만)
 STAGE_MAP = {"prefill": "compute", "decode": "memory"}
 
 
 def resolve_class(ann):
-    """A-3 규격 그대로. class 명시 우선, 없으면 stage 매핑, 둘 다 없으면 None(무주입)."""
+    """class 명시 우선, 없으면 stage 매핑, 둘 다 없으면 None(무주입)."""
     c = ann.get(ANN + "workload-class")
     if c in ("compute", "memory"):
         return c
@@ -75,7 +74,7 @@ def _legacy_patch(pod):
     ann = (pod.get("metadata") or {}).get("annotations") or {}
     patches = []
     # [Exp_135 4부] env 충돌 방어 — annotation 유무와 **무관하게** 먼저 처리한다.
-    #   A-3 규격(annotation→env)은 선택 기능이지만 이쪽은 제어 성립 조건이다.
+    #   annotation→env 변환은 선택 기능이지만 이쪽은 제어 성립 조건이다.
     for i, c in enumerate(pod.get("spec", {}).get("containers", [])):
         if wants_lsu(c):
             patches.extend(env_patches(c, i))
@@ -86,7 +85,7 @@ def _legacy_patch(pod):
     for i, c in enumerate(pod["spec"]["containers"]):
         envs = c.get("env")
         base = f"/spec/containers/{i}/env"
-        # 이미 KRAKEN_WORKLOAD_CLASS env가 있으면 건너뜀(고려대가 직접 세팅한 경우 존중)
+        # 이미 KRAKEN_WORKLOAD_CLASS env가 있으면 건너뜀(사용자가 직접 세팅한 경우 존중)
         if any(e.get("name") == "KRAKEN_WORKLOAD_CLASS" for e in (envs or [])):
             continue
         if envs is None:

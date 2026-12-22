@@ -1,4 +1,4 @@
-# KRAKEN MPS 데몬 (Exp_72 A-1) — 232 호스트 영속화.
+# MPS 데몬 — 호스트 영속화.
 # 파이프 경로는 DS 인자 --mps-pipe-dir=/tmp/nvidia-mps 와 반드시 일치해야 한다
 # (어긋나면 데몬은 살아 있으나 클라이언트가 못 붙어 조용히 FALLBACK-unlimited 이 된다).
 #

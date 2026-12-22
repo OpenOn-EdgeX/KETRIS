@@ -205,24 +205,6 @@ spec:
             - name: kraken-sync
               mountPath: /root/kraken-sync
 
-        # ── ④' advertiser (원격 풀 광고·리스·회수 — Exp_153 2부 상주) ──────
-        #   CR 대기 루프: RemotePool CR 이 없으면 기다리고(부하: API 직호출로
-        #   kubectl 26% → 측정치 report), 생기면 광고·리스·회수를 돈다.
-        #   "CR 만 올리면 붙는다" — 수동 기동(Exp_152 S1) 제거.
-        #   KRAKEN_ADVERTISER=0 이면 대기만 하고 아무 것도 안 한다(스위치).
-        - name: advertiser
-          image: ketris-device-plugin:exp158
-          imagePullPolicy: IfNotPresent
-          command: ["/opt/kraken/entrypoint-advertiser.sh"]
-          env:
-            - name: KRAKEN_ADVERTISER
-              value: "1"
-            - name: LOG
-              value: /var/lib/kraken/lease.log
-          volumeMounts:
-            - name: kraken-state
-              mountPath: /var/lib/kraken
-
       volumes:
         - name: device-plugin
           hostPath:
@@ -305,7 +287,6 @@ kind: ClusterRole
 metadata:
   name: ketris-device-plugin-lsu
 rules:
-  # (pods 규칙은 아래 Exp_153 블록에 delete 포함으로 통합)
   # [Exp_126 1-B] libbless 는 통계를 feed.log 와 stderr 두 곳에 낸다. stderr 에만
   #   있는 값(mem/ctx/queue/syscall/sm)은 컨테이너 안이라 지금까지 못 읽었다(Exp_125).
   #   컨테이너 런타임이 stderr 을 잡으므로 **K8s 로그 API로 읽으면 libbless 를
@@ -324,23 +305,9 @@ rules:
   - apiGroups: [""]
     resources: ["events"]
     verbs: ["create"]
-  # [Exp_140 2부] /metrics 의 원격 풀 계열(kraken_remote_*) — controller 가
-  #   RemotePool CR 을 SA 토큰으로 읽는다(스텁은 호스트 kubectl 이었음). 읽기 전용.
-  # [Exp_153 2부] advertiser 사이드카 — status 갱신까지 필요해 patch 추가.
-  - apiGroups: ["keti.re.kr"]
-    resources: ["remotepools"]
-    verbs: ["get", "list", "patch"]
-  - apiGroups: ["keti.re.kr"]
-    resources: ["remotepools/status"]
-    verbs: ["patch"]
-  # [Exp_153 2부] advertiser 의 remote-lsu 광고(노드 status 확장 자원)와
-  #   회수 유예 초과 시 lease 파드 강제 드레인.
-  - apiGroups: [""]
-    resources: ["nodes/status"]
-    verbs: ["patch"]
   - apiGroups: [""]
     resources: ["pods"]
-    verbs: ["get", "list", "watch", "delete"]
+    verbs: ["get", "list", "watch"]
 
 ---
 apiVersion: rbac.authorization.k8s.io/v1

@@ -8,5 +8,5 @@ ARGS=(); [[ "$MODE" == '--apply' ]] || ARGS=(--dry-run=server)
 kubectl apply "${ARGS[@]}" -f mig-sharing/deploy/rbac.yaml -f mig-sharing/deploy/config.yaml -f mig-sharing/deploy/daemonset.yaml
 ADMISSION_ARGS=(); [[ "$MODE" != '--apply' ]] || ADMISSION_ARGS=(--apply)
 PYTHONPATH="$TASK_ROOT/mig-sharing" python3 mig-sharing/tools/configure_admission.py "${ADMISSION_ARGS[@]}"
-# Existing workloads use their unchanged controller/feedback/advertiser images.
+# Existing workloads use their unchanged controller/feedback images.
 # Actual core/webhook image updates are scoped and backed up by verify_live.py.

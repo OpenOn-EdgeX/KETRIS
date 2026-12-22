@@ -140,7 +140,7 @@ def handle_get(h, path):
 def handle_post(h, path, body):
     try:
         # [Exp_108 D-3] 재배치 추천 수신 — 3단계 산출물. **실행하지 않고** 보관·중계만
-        #   한다(오케스트로 수집 경로·고려대 스케줄링 계층이 소비 대상).
+        #   한다(관측·스케줄링 계층이 소비 대상).
         if path == "/events/relocation":
             payload = body or {}
             print(f"[loop_api] RelocationRecommendation: "

@@ -337,7 +337,7 @@ func (w *PodWatcher) retryPendingClasses() {
 func (w *PodWatcher) SetBlessSockDir(dir string) { w.blessSockDir = dir }
 
 // emitSliceEvent posts SliceCreated/SliceDestroyed through the controller's
-// mode_event route (Exp_140 3부 — A-4: involvedObject=Pod). 발행은 비동기이고
+// mode_event route (Exp_140 3부 — involvedObject=Pod). 발행은 비동기이고
 // 실패는 로그만 남긴다 — Allocate·해제 흐름을 막지 않는다.
 //   created 는 podUID 로컬 중복 방지 + 서버 쪽 결정적 이름(409)의 이중 방어,
 //   destroyed 는 deregisterForPod 가 파드당 1회만 도달하므로(매핑 삭제 후 조기
