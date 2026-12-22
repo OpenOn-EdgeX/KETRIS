@@ -1,34 +1,16 @@
 openapi: "3.0.3"
-# ─────────────────────────────────────────────────────────────────────────────
-# KRAKEN Controller REST API — 정본 명세 (Exp_30 작업 1)
-#
-# 정본 지위: 이 파일이 controller HTTP 표면의 유일한 정본이다.
-#   - PROJECT_CONTEXT.md:178 의 구명세 4종(/resource-status, /adjust-ratio,
-#     /profiling-data, /migration-recommend)을 대체한다 (처리 결정문:
-#     reports/Exp_30_api_docs/report.md §2, 아래 x-legacy-spec 요약 참조).
-#   - 경로·메서드 목록은 tests/test_13_api_spec.py 가 코드 라우팅 표면과
-#     자동 대조한다 (명세·코드 어느 한쪽에만 있으면 FAIL).
-#
-# 코드 출처 (역산 기준):
-#   controller/kraken_controller.py  — 기존 12종 라우트 + 디스패치 prefix
-#   controller/loop_api.py          — /feeder/* /lifecycle/* /subscribe (Exp_26)
-#                                     /priority* /urgent* (Exp_27)
-#                                     /booster/* (Exp_28)
-# 시맨틱 정본: docs/semantics/time_sharing.md (시간 분할 의미론)
-# ─────────────────────────────────────────────────────────────────────────────
+# KETRIS Controller REST API 명세.
+# 경로·메서드는 tests/test_13_api_spec.py 가 코드 라우팅 표면과 자동 대조한다.
 info:
-  title: KRAKEN Controller API
-  version: "1.0.0-exp30"
+  title: KETRIS Controller API
+  version: "1.0.0"
   description: |
-    KRAKEN 컨트롤러 (기본 포트 8090, `kraken_controller.py --group default --port 8090`).
+    KETRIS 컨트롤러 (기본 포트 8090, `kraken_controller.py --group default --port 8090`).
 
     라우팅 구조: `kraken_controller.py`가 직접 처리하는 12종 +
     `loop_api.py`로 위임되는 디스패치 prefix
     (GET: `/feeder/`, `/lifecycle/`, `/priority/`, `/booster/` —
     POST: `/feeder/`, `/lifecycle/`, `/subscribe`, `/priority`, `/urgent`, `/booster/`).
-
-    시간 분할(time_credit/charged_us/게이트) 관련 필드의 의미는
-    `docs/semantics/time_sharing.md` 를 정본으로 한다.
 
 servers:
   - url: http://localhost:8090
@@ -42,19 +24,19 @@ tags:
   - name: profiling
     description: PROFILING 모드 (overcommit.py)
   - name: feeder
-    description: "[Exp_26] time_credit 피더 — tick 마다 in-envelope 분배"
+    description: "time_credit 피더 — tick 마다 in-envelope 분배"
   - name: lifecycle
-    description: "[Exp_26] 상태머신 + make-before-break swap + residual 장부"
+    description: "상태머신 + make-before-break swap + residual 장부"
   - name: priority
-    description: "[Exp_27] libbless 3-레벨 우선순위·urgent 선점 발신 경로"
+    description: "libbless 3-레벨 우선순위·urgent 선점 발신 경로"
   - name: booster
-    description: "[Exp_28] Turnaround Booster — 종료 예측 이벤트 기반 재할당"
+    description: "Turnaround Booster — 종료 예측 이벤트 기반 재할당"
   - name: subscribe
-    description: "[Exp_26] phase_online 이벤트 구독 → 비율 재설정 규칙"
+    description: "phase_online 이벤트 구독 → 비율 재설정 규칙"
 
 # ── 상태 사전: lifecycle 상태머신 (machine.py LEGAL 전이표 기준) ──────────────
 x-state-machine:
-  source: controller/lifecycle/machine.py (LEGAL, Exp_22 실측 경로에서 유도)
+  source: controller/lifecycle/machine.py (LEGAL)
   states:
     NORMAL:
       meaning: 정상 운전. swap 사이클 밖.
@@ -78,15 +60,6 @@ x-state-machine:
     "NORMAL'": ["GATED"]
     FALLBACK_GATED: ["GATED", "NORMAL"]
   note: 전이표 밖 요청은 IllegalTransition → HTTP 409.
-
-# ── 구명세 처리 요약 (전체 결정문: reports/Exp_30_api_docs/report.md §2) ─────
-x-legacy-spec:
-  policy: 구명세 4종은 코드 구현 0건 — 본 명세로 폐기(supersede)를 기본으로 한다.
-  routes:
-    /resource-status: "폐기. 현행 대응: GET /status + GET /lifecycle/ledger"
-    /adjust-ratio: "폐기. 현행 대응: POST /feeder/ratios (+ /lifecycle/swap 의 ratio 엔진 결정)"
-    /profiling-data: "폐기. 현행 대응: POST /profiling/enter·exit + GET /feeder/occupancy"
-    /migration-recommend: "미구현 기능. 현행 인접 기능: adaptive_map 회피 권고(warnings, Exp_29 안건)"
 
 paths:
   # ═══════════════ core (kraken_controller.py) ═══════════════
@@ -176,7 +149,7 @@ paths:
                   env:
                     type: object
                     additionalProperties: {type: string}
-                    description: 워크로드 프로세스에 주입할 환경변수 (BLESS_LIMIT_PCT 포함 — 명시 설정 원칙은 semantics §6)
+                    description: 워크로드 프로세스에 주입할 환경변수 (BLESS_LIMIT_PCT 포함)
         "400": {$ref: "#/components/responses/BadRequest"}
   /deregister:
     post:
@@ -269,9 +242,9 @@ paths:
       tags: [policy]
       summary: "[deprecated 경로 아님·주의] SHM write 우선순위 — /priority(소켓 발신)와 별개"
       description: |
-        scheduler.set_priority(SHM) 경로. Exp_27 의 POST /priority
+        scheduler.set_priority(SHM) 경로. POST /priority
         (libbless `priority_set` 소켓 발신)와 이름이 유사하나 다른 계층이다.
-        신규 사용은 /priority 를 권장 (근거: Exp_27 §7 결정문).
+        신규 사용은 /priority 를 권장.
       requestBody:
         required: true
         content:
@@ -315,7 +288,7 @@ paths:
                   ok: {type: boolean}
                   mode: {type: string}
 
-  # ═══════════════ feeder (loop_api.py, Exp_26) ═══════════════
+  # ═══════════════ feeder (loop_api.py) ═══════════════
   /feeder/status:
     get:
       tags: [feeder]
@@ -331,7 +304,7 @@ paths:
                   tick_ms: {type: number}
                   env_scale:
                     type: number
-                    description: envelope 배율 (기본 1.0, 완화 1.6 — semantics §4)
+                    description: envelope 배율 (기본 1.0, 완화 1.6)
                   tenants:
                     type: object
                     additionalProperties:
@@ -351,7 +324,6 @@ paths:
       summary: 직전 샘플 대비 실측 점유 (charged_us 델타 기준)
       description: |
         점유는 charged_us(배치 벽시계 창 점유) 기준이며 GPU busy 가 아니다 —
-        두 지표의 구분과 이종 페어 수치 사례는 semantics §1 정본 참조.
       responses:
         "200":
           description: OK
@@ -386,8 +358,8 @@ paths:
                   type: string
                   enum: [gpu, npu]
                   default: gpu
-                  description: 자원 타입 (Exp_45). npu 는 npu-proxy 대행 —
-                    PE 는 배타 단위이므로 시간 축 단독(공간 s 미적용, Exp_36/44)
+                  description: 자원 타입. npu 는 npu-proxy 대행 —
+                    PE 는 배타 단위이므로 시간 축 단독(공간 s 미적용)
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         "400": {$ref: "#/components/responses/BadRequest"}
@@ -406,7 +378,7 @@ paths:
   /feeder/deregister:
     post:
       tags: [feeder]
-      summary: 피더에서 테넌트 제거 (Exp_53 — NPU 모델 슬롯 자동 정리가 사용)
+      summary: 피더에서 테넌트 제거
       requestBody:
         required: true
         content:
@@ -433,8 +405,7 @@ paths:
       summary: 적용 비율 일괄 재설정 (임대 — 갱신이 끊기면 계약값 복귀)
       description: |
         Σratio≤1 이면 절대 duty 로 해석, Σ>1 이면 비례 정규화 —
-        in-envelope 분배 불변식은 semantics §4 정본 참조.
-        [Exp_138 3-D·Exp_141] 재설정은 **적용값**을 바꾸고 임대가 붙는다.
+        재설정은 **적용값**을 바꾸고 임대가 붙는다.
         lease_s 미지정 = 기본 임대(KRAKEN_RATIO_LEASE_S, 기본 3s) — 갱신이
         끊기면 feeder 가 계약값(등록 시점 몫)으로 자동 복귀. >0 = 그 값,
         <=0 = 무기한 opt-out(재설정 자체가 새 계약인 경우만, 이력에 남음).
@@ -458,7 +429,7 @@ paths:
   /feeder/ratios_release:
     post:
       tags: [feeder]
-      summary: 몫 임대 즉시 해제 — 계약값으로 복귀 (Exp_138 3-D)
+      summary: 몫 임대 즉시 해제 — 계약값으로 복귀
       requestBody:
         required: true
         content:
@@ -475,7 +446,7 @@ paths:
   /feeder/retention:
     get:
       tags: [feeder]
-      summary: ④ 유지율 저장소 조회 (Exp_151 4-G)
+      summary: ④ 유지율 저장소 조회
       responses:
         "200":
           description: tenant → {retention, p95_ms, base_ms, name, ts}
@@ -504,13 +475,13 @@ paths:
   /feeder/mode_event:
     post:
       tags: [feeder]
-      summary: ③·④ 전환·Slice K8s Event 발행 (Exp_138 2-B 5 · Exp_140 3부 · Exp_151 1부)
+      summary: ③·④ 전환·Slice K8s Event 발행
       description: |
         reason_kind 화이트리스트 = ControlModeSwitched(기본) | SliceCreated |
         SliceDestroyed | InterferenceDetected | SpaceControlApplied.
         Slice 계열은 pod/pod_ns/pod_uid 로 Pod 대상 이벤트를
         결정적 이름(멱등)으로 만든다. 발행 실패는 제어를 막지 않는다.
-        [Exp_151] ④(closed_loop)의 발행도 이 경로로 모은다 — 경로 일원화.
+        ④(closed_loop)의 발행도 이 경로로 모은다 — 경로 일원화.
       requestBody:
         required: true
         content:
@@ -534,11 +505,11 @@ paths:
   /feeder/env_policy:
     post:
       tags: [feeder]
-      summary: 봉투 정책 opt-in 전환 (Exp_40)
+      summary: 봉투 정책 opt-in 전환
       description: |
         strict(기본, 현행 의미론) | relaxed_hetero(이종 페어 피해자 시간
         게이트 해제 — Σt>1 허용) | capped_hetero(+ 피해자 공간 상한, MPS 필요).
-        기본값 strict — opt-in 아니면 기존 동작 무변경. 근거 Exp_39b
+        기본값 strict — opt-in 아니면 기존 동작 무변경.
         (C−U=+0.367, P−C=−0.030). 전환 이력은 recent_resets 에 감사 기록.
       requestBody:
         required: true
@@ -556,7 +527,7 @@ paths:
         "200": {$ref: "#/components/responses/Ok"}
         "400": {$ref: "#/components/responses/BadRequest"}
 
-  # ═══════════════ lifecycle (loop_api.py, Exp_26) ═══════════════
+  # ═══════════════ lifecycle (loop_api.py) ═══════════════
   /lifecycle/state:
     get:
       tags: [lifecycle]
@@ -591,7 +562,7 @@ paths:
                       free_time_ratio: {type: number}
                       free_sm_ratio:
                         type: number
-                        description: 비게이트 테넌트 최대 s 기준 잔여 (Exp_26 §3 ledger 의미론)
+                        description: 비게이트 테넌트 최대 s 기준 잔여
                       instant_sm_report: {type: number}
                       tenants:
                         type: object
@@ -609,7 +580,7 @@ paths:
       description: |
         NORMAL→GATED→(ready)→HANDOFF→NORMAL' 경로. standby 조기 종료/타임아웃 시
         FALLBACK_GATED 폴백. standby 의 (s,t)는 ratio 엔진 decide() 가 결정하고
-        BLESS_LIMIT_PCT 를 controller 가 env 에 명시 주입한다 (semantics §5·§6).
+        BLESS_LIMIT_PCT 를 controller 가 env 에 명시 주입한다.
       requestBody:
         required: true
         content:
@@ -670,7 +641,7 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "400": {$ref: "#/components/responses/BadRequest"}
 
-  # ═══════════════ priority / urgent (loop_api.py, Exp_27) ═══════════════
+  # ═══════════════ priority / urgent (loop_api.py) ═══════════════
   /priority/status:
     get:
       tags: [priority]
@@ -696,8 +667,7 @@ paths:
       tags: [priority]
       summary: 등급 설정 — libbless `priority_set` 발신
       description: |
-        urgent 는 priority 게이트의 특권일 뿐 time 게이트 특권이 아니다
-        (직렬 AND — semantics §2 정본, Exp_27 §5). 운영 규칙 R-1:
+        urgent 는 priority 게이트의 특권일 뿐 time 게이트 특권이 아니다 (직렬 AND). 운영 규칙 R-1:
         urgent 시 time_credit 비율 동반 전환.
       requestBody:
         required: true
@@ -718,7 +688,7 @@ paths:
       summary: 교차 테넌트 선점 — 팬아웃 (상태성, clear 까지 유지)
       description: |
         urgent(X) = X 에 priority_set 0 + 나머지 전 테넌트에 urgent_request.
-        플래그는 프로세스-로컬이므로 팬아웃으로 교차 테넌트 선점이 성립한다 (Exp_27 §5).
+        플래그는 프로세스-로컬이므로 팬아웃으로 교차 테넌트 선점이 성립한다.
       requestBody:
         required: true
         content:
@@ -751,7 +721,7 @@ paths:
                   cleared: {type: array, items: {type: string}}
         "400": {$ref: "#/components/responses/BadRequest"}
 
-  # ═══════════════ booster (loop_api.py, Exp_28) ═══════════════
+  # ═══════════════ booster (loop_api.py) ═══════════════
   /booster/status:
     get:
       tags: [booster]
@@ -815,14 +785,14 @@ paths:
                 tenant: {type: string}
                 pid: {type: integer}
                 gpu: {type: integer}
-                alive_path: {type: string, description: "[Exp_134] 생존 신호 glob. pid 를 모르는 자동 등록(Allocate)에서 쓴다"}
+                alive_path: {type: string, description: "생존 신호 glob. pid 를 모르는 자동 등록(Allocate)에서 쓴다"}
       responses:
         "200": {$ref: "#/components/responses/Ok"}
         "400": {$ref: "#/components/responses/BadRequest"}
   /booster/deregister:
     post:
       tags: [booster]
-      summary: "[Exp_134] 감시 대상 테넌트 해제 (파드 종료 시 — devID 재사용 오염 방지)"
+      summary: "감시 대상 테넌트 해제 (파드 종료 시 — devID 재사용 오염 방지)"
       requestBody:
         required: true
         content:
@@ -838,7 +808,7 @@ paths:
   /scanner/stderr:
     get:
       tags: [scanner]
-      summary: "[Exp_126] libbless stderr 신호 수집 (mem/ctx/queue/syscall/sm — feed.log 에 없는 것)"
+      summary: "libbless stderr 신호 수집 (mem/ctx/queue/syscall/sm — feed.log 에 없는 것)"
       responses:
         "200": {$ref: "#/components/responses/Ok"}
   /events/relocation:
@@ -875,14 +845,14 @@ paths:
         "200": {$ref: "#/components/responses/Ok"}
         "400": {$ref: "#/components/responses/BadRequest"}
 
-  # ═══════════════ subscribe (loop_api.py, Exp_26) ═══════════════
+  # ═══════════════ subscribe (loop_api.py) ═══════════════
   /subscribe:
     post:
       tags: [subscribe]
       summary: phase_online 이벤트 구독 → transition→ratios 규칙 배선
       description: |
         정책 '판단'은 controller 에 없다 — 규칙은 호출자가 선언하고
-        adaptive_map lookup 은 감사 기록용으로만 첨부된다 (Exp_26 설계 원칙).
+        adaptive_map lookup 은 감사 기록용으로만 첨부된다.
       requestBody:
         required: true
         content:
