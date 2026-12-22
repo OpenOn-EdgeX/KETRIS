@@ -29,6 +29,15 @@ MPS의 active-thread percentage는 실행 자원 상한입니다. 전용 SM의 �
 - [실제 7개 워커 실험](experiments/seven-workload-20261022/README.md)
 - [출력 형식용 합성 예제](examples/synthetic-console/README.md)
 
+## 관련 저장소
+
+| 저장소 | 맡는 부분 |
+|---|---|
+| [Heterogeneous-Accelerator](https://github.com/OpenOn-EdgeX/Heterogeneous-Accelerator) | 장치 탐지, GPU·NPU 가상 단위 등록 |
+| [AI-Resource-Scheduler](https://github.com/OpenOn-EdgeX/AI-Resource-Scheduler) | PPO 기반 할당량 결정, 자원 풀 관리, 작업 승인·보류 |
+
+GPU·NPU를 실제로 나누는 분할 코드는 이 저장소(`device-plugin/`, `runtime/`, `mig-sharing/`)에만 둡니다. Heterogeneous-Accelerator는 장치 탐지와 가상 단위 등록만 맡습니다.
+
 ## 개발 환경과 빌드
 
 Python 패키지 의존성은 각 `pyproject.toml`, Go 버전은 각 `go.mod`, 프런트엔드 의존성은 `dashboard/frontend/package-lock.json`에 기록되어 있습니다. CUDA 빌드는 NVIDIA 드라이버와 호환되는 CUDA Toolkit 및 C++17 컴파일러가 필요합니다. 기존 네이티브 probe의 `sm_120` 설정은 Blackwell 실험 환경 기준입니다.
@@ -62,3 +71,7 @@ cp profiler/collector/kernel_tracer.so device-plugin/image/lib/
 소스 출처는 [SOURCE_SNAPSHOT.json](SOURCE_SNAPSHOT.json), 이번 게시 검증 범위는 [VALIDATION.md](VALIDATION.md)를 참조하세요. 개발 중이던 변경도 포함한 파일 스냅샷이며 기존 저장소 이력 전체를 가져온 것은 아닙니다. 원래 저장소와 과거 대형 로그는 로컬에 보존했습니다.
 
 과거 dashboard archive/store 테스트 일부는 별도로 보관된 10월 12~13일 보고서에 의존합니다. 이 초기 스냅샷에서 모든 과거 하드웨어 실험을 다시 검증했다고 주장하지 않습니다.
+
+## 라이선스
+
+[Apache License 2.0](LICENSE)
