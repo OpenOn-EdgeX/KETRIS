@@ -1,8 +1,14 @@
 """A budget domain for one MIG. Charged kernel wall time is not GPU busy time."""
+import errno
+import logging
 import math
+import os
 import socket
 import threading
 from .contracts import PartitionStateV1,bounded_int,utc_now
+
+LOG=logging.getLogger('ketris-mig.feeder')
+TRANSIENT_SEND_ERRORS={errno.EAGAIN,errno.EWOULDBLOCK,errno.ENOBUFS,errno.EINTR,errno.ETIMEDOUT}
 
 def split_budget(weights,total_us=10000):
     bounded_int(total_us,'total_us',1000000)
@@ -13,13 +19,20 @@ def split_budget(weights,total_us=10000):
     for k in order[:total_us-sum(out.values())]: out[k]+=1
     return out
 
+def time_wc_enabled():
+    """Work-conserving lending (opt-in). Off unless KETRIS_MIG_TIME_WC=1 on the runtime."""
+    return os.environ.get('KETRIS_MIG_TIME_WC','0')=='1'
+
 def send_command(path,command):
     with socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM) as s:
         s.settimeout(.005);s.sendto(command.encode(),path)
 
 class PartitionController:
-    def __init__(self,node,entry,sender=send_command):
+    def __init__(self,node,entry,sender=send_command,time_wc=None):
         self.node=node;self.entry=entry;self.sender=sender;self.tenants={};self.samples={}
+        # Opt-in work-conserving: a tenant whose credit is exhausted may ride while every
+        # peer in this MIG still holds unused credit (libbless Exp_158 'peer_idle').
+        self.time_wc=time_wc_enabled() if time_wc is None else bool(time_wc)
         self.lock=threading.RLock();self.events=[]
 
     def reconcile(self,bindings):
@@ -39,7 +52,7 @@ class PartitionController:
                     try: self.sender(new['socket'],'time_credit 0')
                     except OSError: continue
                     self.events.append({'kind':'armed','allocation_id':key,'at':utc_now(),'runtime_generation':new['runtime_generation']})
-                new.update({k:old.get(k) if same else None for k in ['observed_share','charged_total_us','kernels','credit_us']})
+                new.update({k:old.get(k) if same else None for k in ['observed_share','charged_total_us','kernels','credit_us','delivery_misses','last_delivery_error']})
                 new['phase']='armed';active[key]=new
             self.tenants=active
             budget=split_budget({k:v['time_weight'] for k,v in active.items()})
@@ -51,8 +64,30 @@ class PartitionController:
         with self.lock:
             for key,t in list(self.tenants.items()):
                 try: self.sender(t['socket'],f'time_add {t["budget_us"]}')
-                except OSError:
-                    t['phase']='failed';self.tenants.pop(key);self.samples.pop(key,None)
+                except OSError as error:
+                    transient=isinstance(error,TimeoutError) or error.errno in TRANSIENT_SEND_ERRORS
+                    event={'kind':'delivery_missed' if transient else 'delivery_failed',
+                           'allocation_id':key,'at':utc_now(),'errno':error.errno,
+                           'error_type':type(error).__name__,'command':'time_add',
+                           'runtime_generation':t['runtime_generation']}
+                    self.events.append(event);self.events=self.events[-64:]
+                    if transient:
+                        # No datagram was delivered. Skip this grant without accumulating
+                        # catch-up credit or discarding a still-bound runtime identity.
+                        t['delivery_misses']=(t.get('delivery_misses') or 0)+1
+                        t['last_delivery_error']=event
+                        count=t['delivery_misses']
+                        if count&(count-1)==0:LOG.warning('budget delivery missed allocation=%s errno=%s type=%s count=%s',key,error.errno,type(error).__name__,count)
+                    else:
+                        LOG.warning('runtime socket failed allocation=%s errno=%s type=%s',key,error.errno,type(error).__name__)
+                        t['phase']='failed';self.tenants.pop(key);self.samples.pop(key,None)
+            if self.time_wc and len(self.tenants)>1:
+                # Refreshed every tick (libbless trusts it for 2 ticks). A peer counts as
+                # spare only when its last observed credit is positive; unknown means no.
+                for key,t in list(self.tenants.items()):
+                    spare=all((p.get('credit_us') or 0)>0 for k,p in self.tenants.items() if k!=key)
+                    try: self.sender(t['socket'],'peer_idle %d'%(1 if spare else 0))
+                    except OSError: pass
 
     def observe(self,key,total,kernels,at,credit=None):
         with self.lock:

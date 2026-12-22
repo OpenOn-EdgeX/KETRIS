@@ -1,12 +1,74 @@
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock,patch
 from ketris_mig.service import NodeRuntime
 from ketris_mig.inventory import MigInventoryEntry
 from test_feeder import M,G
 
 class ServiceTests(unittest.TestCase):
+    def test_blocked_inventory_cannot_activate_after_shutdown(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime,entries=self.fixture(root)
+            entered=threading.Event();release=threading.Event()
+            def blocked_inventory():entered.set();release.wait(2);return entries
+            runtime.inventory_reader=blocked_inventory
+            worker=threading.Thread(target=runtime.run);worker.start()
+            try:
+                self.assertTrue(entered.wait(1));runtime.stop_event.set()
+            finally:release.set();worker.join(2)
+            self.assertFalse(worker.is_alive())
+            runtime.spawn.assert_not_called()
+            runtime.api.publish.assert_not_called()
+            self.assertEqual(runtime.controllers,{})
+
+    def test_exporter_failure_stops_finite_budget_delivery(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime=NodeRuntime('node',root,None,allowlist=[])
+            runtime.refresh=lambda:None
+            runtime.sample_and_export=Mock(side_effect=OSError('disk unavailable'))
+            controller=Mock();runtime.controllers={'test':controller}
+            worker=threading.Thread(target=runtime.run)
+            with self.assertLogs('ketris-mig',level='ERROR'):
+                worker.start();worker.join(1)
+            self.assertFalse(worker.is_alive())
+            self.assertTrue(runtime.stop_event.is_set())
+            controller.reconcile.assert_called_once_with([])
+
+    def test_slow_export_does_not_stall_budget_ticks(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime=NodeRuntime('node',root,None,allowlist=[])
+            entered=threading.Event();release=threading.Event();ticks=[]
+            runtime.refresh=lambda:None
+            runtime.sample_and_export=lambda:(entered.set(),release.wait(1))
+            controller=Mock();controller.tick.side_effect=lambda:ticks.append(time.monotonic())
+            runtime.controllers={'test':controller}
+            worker=threading.Thread(target=runtime.run);worker.start()
+            try:
+                self.assertTrue(entered.wait(1))
+                time.sleep(.08)
+                observed=len(ticks)
+            finally:
+                runtime.stop_event.set();release.set();worker.join(2)
+            self.assertFalse(worker.is_alive())
+            self.assertGreaterEqual(observed,3)
+
+    def test_state_fsync_does_not_hold_feeder_registry_lock(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime,_=self.fixture(root);runtime.refresh()
+            entered=threading.Event();release=threading.Event()
+            def slow_write(*args):entered.set();release.wait(1)
+            with patch('ketris_mig.service.atomic_json',side_effect=slow_write):
+                worker=threading.Thread(target=runtime.sample_and_export);worker.start()
+                try:
+                    self.assertTrue(entered.wait(1))
+                    acquired=runtime.lock.acquire(timeout=.03)
+                    if acquired:runtime.lock.release()
+                finally:release.set();worker.join(2)
+            self.assertTrue(acquired)
+
     def fixture(self, root):
         other='MIG-67155f7e-c1c5-5cde-a89f-7ee600150005'
         entries=[MigInventoryEntry(G,0,uuid,i,0,'1g.24gb',24000,46,'g'+str(i)) for i,uuid in enumerate([M,other])]

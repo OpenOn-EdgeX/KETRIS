@@ -47,3 +47,4 @@ python3 -m ketris_mig.manifest --mig-uuid MIG-<UUID> --space-percent 50 \
 | `allowlist` | `ketris-mig-config` | MIG UUIDs to manage |
 | `ketris.re.kr/mig-runtime=true` | node label | Nodes that run the MIG runtime |
 | `ketris.re.kr/time-weight` | Pod annotation | Time weight of the workload |
+| `KETRIS_MIG_TIME_WC` | runtime DaemonSet, webhook Deployment | `1` lets a workload out of time credit run while its MIG peers still hold credit (default `0`) |
