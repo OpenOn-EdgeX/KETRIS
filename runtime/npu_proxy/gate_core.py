@@ -1,24 +1,19 @@
-"""NPU 요청 게이트 코어 — 프록시의 스케줄링·회계 로직 (Exp_44 확정본의 정본 승격).
+"""NPU request scheduling and real elapsed-time credit accounting.
 
-runner 를 주입받으므로 furiosa 없는 환경에서 단위 테스트 가능 (test_16).
+An atomic configure_weights policy provides relative scheduling weights. Credit stock is
+capped, while weighted virtual service determines dispatch order independently
+of grant clipping. Accepted lifetime granted_us remains an accounting counter.
 
-게이트 의미론 = libbless time_credit 계열 (feeder 계약 그대로, Exp_16/26):
-  time_mode 1      : 게이트 무장 — credit>0 인 동안만 실행 자격
-  time_credit <us> : 잔고 설정 (0=차단 시작, -1=unlimited 해제)
-  time_add <us>    : 예산 주입 (feeder 가 tick 10ms 마다)
-  time_stats       : 로그에 "total=<charged_us> kernels=<완료수>" 응답 발화
+Only credited generation time advances scheduling service; work-conserving
+borrowed time is reported separately and creates no repayment debt. A truly
+idle returning tenant joins the monotonic active-service frontier, preventing
+idle grants from buying priority. Queue-empty executing requests remain active.
 
-★Exp_44 오답 2건 재발 방지 (설계 확정):
-  1) 선택은 min(charged/granted) 정규화 deficit — max-credit 선택 금지
-     (credit 소비율 균등화 → 5:5 붕괴 실측). granted = 누적 주입 예산이므로
-     feeder 가 어떤 비율로 주입하든 비례가 성립한다.
-  2) 게이트 무장(armed) 테넌트는 credit≤0 이면 실행하지 않는다(strict —
-     libbless 와 동일). 작업보존 폴백 없음. 클라이언트는 depth≥2 권장.
-
-credit 상한: 잔고는 CREDIT_CAP_US 로 클램프 (유휴 후 폭주 방지 — Exp_16
-언더플로 클램프와 대칭의 상한 클램프).
+GATE_LEGACY_REPAY=1 preserves the historical nominal-grant/repayment policy for
+explicit comparison. This module does not preempt an executing NPU request.
 """
 import os
+import math
 import threading
 import time
 from collections import deque
@@ -40,7 +35,8 @@ LEGACY_REPAY = os.environ.get("GATE_LEGACY_REPAY", "0") == "1"
 class Tenant:
     __slots__ = ("name", "queue", "armed", "credit_us", "granted_us",
                  "charged_us", "charged_extra_us", "done_n", "done_extra_n",
-                 "unlimited", "last_run_t")
+                 "unlimited", "last_run_t", "scheduling_weight_us",
+                 "virtual_service", "inflight", "last_dispatch")
 
     def __init__(self, name):
         self.name = name
@@ -63,6 +59,12 @@ class Tenant:
         #     (실측: 0.5:0.5 에서 지분 0.637). 0.7/0.3 에서는 계약비가 정확히 같아지는
         #     일이 드물어 드러나지 않았다 — 몫이 같을 때만 나타나는 편향이었다.
         self.last_run_t = 0.0
+        # Relative nominal grants set scheduling weights independently of the
+        # capped credit stock and accepted lifetime grant accounting.
+        self.scheduling_weight_us = 1.0
+        self.virtual_service = 0.0
+        self.inflight = 0
+        self.last_dispatch = 0
 
 
 class GateCore:
@@ -74,6 +76,10 @@ class GateCore:
         self._clock = clock
         self._lock = threading.Lock()
         self._tenants = {}
+        self._service_frontier = 0.0
+        self._dispatch_sequence = 0
+        self._weights = {}
+        self._weight_total = 1.0
         # [Exp_85] work_conserving: 크레딧 소진해도 일 있으면 후순위로 서비스(idle 안 함).
         #   False = 기존 strict(non-work-conserving, 크레딧 소진 시 유휴 — 회귀/대조용).
         self.work_conserving = work_conserving
@@ -83,6 +89,8 @@ class GateCore:
         with self._lock:
             if name not in self._tenants:
                 self._tenants[name] = Tenant(name)
+                self._tenants[name].scheduling_weight_us = self._weights.get(name, 1.0)
+                self._tenants[name].virtual_service = self._service_frontier
             return self._tenants[name]
 
     def unregister(self, name):
@@ -93,6 +101,29 @@ class GateCore:
     def tenants(self):
         with self._lock:
             return list(self._tenants)
+
+    def configure_weights(self, weights):
+        """Atomically declare target weights, independently of credit refills.
+
+        Without a declared policy, legacy accepted-deficit selection is retained.
+        Whole-policy updates prevent mixed feeder generations from creating
+        unbounded scheduling debt during a common budget rescale.
+        """
+        try:
+            policy = {name: float(value) for name, value in weights.items()}
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ValueError("weights must map tenant names to positive finite values") from exc
+        total = sum(policy.values())
+        if (not policy or not math.isfinite(total) or
+                any(not isinstance(name, str) or not name or
+                    not math.isfinite(value) or value <= 0
+                    for name, value in policy.items())):
+            raise ValueError("weights must map tenant names to positive finite values")
+        with self._lock:
+            self._weights = policy
+            self._weight_total = total
+            for name, tenant in self._tenants.items():
+                tenant.scheduling_weight_us = policy.get(name, 1.0)
 
     # ---- 제어 명령 (libbless 계열) ----
     def cmd(self, name, cmd, arg=None):
@@ -117,6 +148,8 @@ class GateCore:
                 return None
             if cmd == "time_add":
                 v = float(arg)
+                if v > 0 and not self._weights:
+                    t.scheduling_weight_us = v
                 # [Exp_124 1-B 분모] **쓰지 못한 몫은 준 것이 아니다.**
                 #   잔고는 상한(CREDIT_CAP_US)이 있는데 분모만 무한히 쌓이면,
                 #   쉬는 테넌트의 charged/granted 가 0 으로 내려가 복귀 시 독식한다
@@ -140,68 +173,80 @@ class GateCore:
     # ---- 제출 ----
     def submit(self, name, req):
         with self._lock:
-            self._tenants[name].queue.append(req)
+            t = self._tenants[name]
+            if not t.queue and not t.inflight:
+                self._advance_frontier()
+                # Idle time does not earn priority. Keep any existing service
+                # lead rather than moving a returning tenant backwards.
+                t.virtual_service = max(t.virtual_service, self._service_frontier)
+            t.queue.append(req)
 
-    @staticmethod
-    def _key(t):
-        """선택 키 = (계약비, 마지막 실행 시각).
-        계약비만으로는 동률에서 dict 순서가 승자를 정한다 — 몫이 같은 테넌트끼리
-        조용히 한쪽으로 기운다. 두 번째 항이 그 자리를 라운드로빈으로 메운다."""
-        return (t.charged_us / max(t.granted_us, 1.0), t.last_run_t)
+    def _advance_frontier(self):
+        """Called under the lock; executing requests still count as active."""
+        active = [t.virtual_service for t in self._tenants.values()
+                  if t.queue or t.inflight]
+        if active:
+            self._service_frontier = max(self._service_frontier, min(active))
+
+    def _key(self, t):
+        """Least normalized service first, with dispatch-order tie breaking."""
+        if LEGACY_REPAY or not self._weights:
+            return (t.charged_us / max(t.granted_us, 1.0), t.last_run_t)
+        return (t.virtual_service, t.last_dispatch)
 
     # ---- 선택 + 실행 (스케줄러 루프가 반복 호출) ----
     def _eligible(self):
+        self._advance_frontier()
         ready = [t for t in self._tenants.values() if t.queue]
         if not ready:
             return None, False
         cand = [t for t in ready
                 if t.unlimited or (not t.armed) or t.credit_us > 0]
         if cand:
-            # ★계약 실행 — deficit 선택 (max-credit 금지, Exp_44 오답 1).
-            #   분자는 **계약분만**(charged_us). 편승분은 여기 들어오지 않는다.
-            #   granted 미주입 테넌트(unlimited)는 분모 1 로 두어 charged 최소 순.
+            # Capped stock controls eligibility, never the scheduling weight.
             return min(cand, key=self._key), False
         # [Exp_85] work-conserving: 전원 크레딧 소진이어도 일이 있으면 유휴 대신
         #   서비스한다. 크레딧은 "누가 먼저"만 정하고 "멈출지"는 정하지 않는다 —
         #   Exp_84/85 지연 악화(non-work-conserving idle)의 처방.
         if not self.work_conserving:
             return None, False                # 기존 strict: 전원 credit 소진 → 유휴
-        # [Exp_124 1-B 분자] 편승 실행의 **순서도 계약비(charged_us/granted_us)로 고른다.**
-        #   ★한 번 틀렸던 자리다. 처음엔 총 사용량((base+extra)/granted)으로 골랐는데,
-        #     그러면 **편승 이력이 순서에 남아** 오래 편승한 쪽이 복귀 후 편승 물량에서
-        #     계속 밀린다(실측: 계약비는 양쪽 1.000 인데 done 지분이 0.363 로 굳었다).
-        #     형태만 바뀐 되갚음이다.
-        #   계약비로 고르면 편승은 순서에 흔적을 남기지 않는다 —
-        #   **계약을 덜 받은 쪽에게 보너스를 먼저 준다**가 규칙이고, 계약비는 편승으로
-        #   변하지 않으므로 과거 편승이 미래 배분을 벌하지 않는다.
-        #   "계약비가 안 변해 독식한다"는 우려는 성립하지 않는다 — 양쪽이 활성이면
-        #   credited 실행이 계약비를 계속 갱신해 교대가 생긴다(2-C 로 확인).
+        # Idle-capacity borrowing does not enter contractual service or debt.
         return min(ready, key=self._key), True
 
     def step(self):
-        """자격 있는 요청 1건 실행. 반환: (tenant_name, req, elapsed_us) or None."""
+        """Execute one request and account its real elapsed generation time."""
         with self._lock:
             t, extra = self._eligible()
             if t is None:
                 return None
             req = t.queue.popleft()
+            t.inflight += 1
+            self._dispatch_sequence += 1
+            t.last_dispatch = self._dispatch_sequence
+            use_weighted_service = bool(self._weights) and not LEGACY_REPAY
+            dispatch_weight = t.scheduling_weight_us / self._weight_total
         s = self._clock()
-        self._run(req)
-        dt_us = (self._clock() - s) * 1e6
-        with self._lock:
-            if extra and not LEGACY_REPAY:
-                # [Exp_124] 편승 실행 — 계약 회계에 넣지 않고 크레딧도 깎지 않는다.
-                #   ★차감까지 하면 잔고가 계속 음수로 눌려 이후 실행이 전부 편승이 되고,
-                #     계약분(charged_us)이 자기 몫만큼 자라지 못해 비가 0 으로 내려간다
-                #     (= 방향만 뒤집힌 되갚음). 아무도 안 쓰던 시간이므로 계약 밖이다.
-                t.charged_extra_us += dt_us
-                t.done_extra_n += 1
-            else:
-                t.charged_us += dt_us
-                if t.armed and not t.unlimited:
-                    t.credit_us -= dt_us      # 실측시간 차감 (음수 허용 — 다음 add 로 상쇄)
-            t.done_n += 1
-            t.last_run_t = self._clock()
+        try:
+            self._run(req)
+            dt_us = (self._clock() - s) * 1e6
+            with self._lock:
+                if extra and not LEGACY_REPAY:
+                    # Borrowing idle capacity incurs neither credit debt nor
+                    # contractual scheduling service to repay on peer return.
+                    t.charged_extra_us += dt_us
+                    t.done_extra_n += 1
+                else:
+                    t.charged_us += dt_us
+                    if use_weighted_service:
+                        t.virtual_service += dt_us / dispatch_weight
+                    if t.armed and not t.unlimited:
+                        t.credit_us -= dt_us
+                t.done_n += 1
+                t.last_run_t = self._clock()
+        finally:
+            with self._lock:
+                t.inflight -= 1
+                self._advance_frontier()
         return (t.name, req, dt_us)
 
     # ---- 상태 ----
@@ -215,5 +260,8 @@ class GateCore:
                         "charged_us": round(t.charged_us),
                         "charged_extra_us": round(t.charged_extra_us),
                         "done": t.done_n, "done_extra": t.done_extra_n,
+                        "scheduling_weight_us": t.scheduling_weight_us,
+                        "virtual_service": t.virtual_service,
+                        "inflight": t.inflight,
                         "queue": len(t.queue)}
                     for n, t in self._tenants.items()}

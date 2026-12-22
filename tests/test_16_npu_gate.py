@@ -84,9 +84,10 @@ fill(core, "A", 5)
 fill(core, "B", 5)
 # A: credit 크지만 이미 많이 씀(정규화 deficit 큼) / B: credit 작지만 굶음
 core.cmd("A", "time_add", "50000")
+for _ in range(3):          # 실제 실행으로 A만 먼저 서비스한 상태를 만든다
+    assert core.step()[0] == "A"  # B는 아직 credit=0
+core.cmd("A", "time_add", "50000")  # A 잔고가 더 커도 이미 받은 서비스를 고려
 core.cmd("B", "time_add", "50000")
-for _ in range(3):          # A 만 3건 실행된 상태를 만든다
-    core._tenants["A"].charged_us += RUN_US
 name, _, _ = core.step()
 check("credit 최대(A)가 아니라 deficit 최소(B) 선택", name == "B")
 

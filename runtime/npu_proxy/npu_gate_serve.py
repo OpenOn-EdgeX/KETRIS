@@ -86,6 +86,12 @@ for part in os.environ.get("RATIOS", "").split(","):
         k, v = part.split(":"); RATIOS[k.strip()] = float(v)
 
 
+if RATIOS:
+    # Declare the complete target policy before any scheduler worker can run.
+    # Refilling bounded credits must not redefine these weights one at a time.
+    gate.configure_weights({name: BUDGET_US * fraction for name, fraction in RATIOS.items()})
+
+
 def assess_ratios():
     """목표 비율이 WC 로 달성 가능한 범위인지 판정하고 알린다(Exp_101 Part D)."""
     if not RATIOS or len(RATIOS) < 2:
