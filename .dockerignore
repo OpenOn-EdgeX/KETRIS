@@ -4,7 +4,6 @@
 **/__pycache__
 **/*.pyc
 experiments
-examples/synthetic-console
 docs
 **/test-results
 **/playwright-report

@@ -35,9 +35,3 @@ profiler/kernel_class_v2/occ_calc
 *.enf
 *.fxb
 *.safetensors
-
-# Archived execution evidence is intentionally versioned, including the
-# exact small runtime binary identified by the original measurement hashes.
-!experiments/seven-workload-20261022/libbless.so
-!experiments/seven-workload-20261022/**/*.log
-!experiments/seven-workload-20261022/*.log
